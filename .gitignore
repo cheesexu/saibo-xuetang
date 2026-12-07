@@ -20,3 +20,6 @@ package-lock.json
 
 # 本地预览缓存
 .preview/
+
+# 本地工作目录（进度笔记、临时产出）
+.workbuddy/
