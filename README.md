@@ -71,8 +71,30 @@ BASE=http://127.0.0.1:8791/ node tests/e2e.cjs
 
 ## 部署
 
-纯静态，GitHub Pages 直接发布即可：仓库 Settings → Pages → Source 选
-`Deploy from a branch` → `main` / `/ (root)`。
+**线上地址：https://cheesexu.github.io/saibo-xuetang/**
+（仓库 https://github.com/cheesexu/saibo-xuetang ，Pages 源 = `main` 分支 / 根目录，`.nojekyll` 已就位）
+
+### 本机为什么不能 `git push`
+
+这台机器的网络只放通 `api.github.com`，`github.com` 域名连不通，`git push` 必然 502。
+所以更新线上走 REST API 通道：
+
+```bash
+GITHUB_TOKEN=<有 Contents:write 的 token> \
+  node tools/deploy_github_api.mjs cheesexu saibo-xuetang main
+```
+
+脚本做的事：按提交顺序重建 git tree/commit（二进制按 base64 上传，PNG 不会坏），
+父链保持原样；推过的提交记在 `.git/gh-last-pushed`，下次只推新提交。
+推送后 Pages 自动重建，约 1 分钟生效。
+
+> 换到能直连 github.com 的网络时，直接 `git push` 也一样能推，两者互不影响。
+
+### 首次开启 Pages 要手动一次
+
+GitHub 的 Pages 开关没有"仅 Contents 权限"的 API：`POST /repos/{owner}/{repo}/pages`
+需要 token 带 `Pages: write`。权限不够时在仓库 Settings → Pages →
+Source 选 `Deploy from a branch` → `main` / `/ (root)` → Save 即可。
 
 ## 素材版权
 
