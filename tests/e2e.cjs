@@ -413,7 +413,7 @@ function dataAudit() {
   await page.keyboard.press('Escape'); await pause(250);
   check('Esc 关闭弹窗', await page.locator('#overlay.is-open').count() === 0);
 
-  console.log('\n【13】错题本跨册可见性（设计说明 2.1：按人汇总、可跨册筛选）');
+  console.log('\n【13】错题本跨册（设计说明 2.1：按人汇总、按单元分组、可跨册筛选）');
   await page.goto(BASE + '#/quiz/en-g1a-u6?limit=2'); await pause(400);
   await playAll(page, 'en-g1a-u6', ['wrong', 'wrong']);
   await pause(300);
@@ -422,11 +422,33 @@ function dataAudit() {
     return st.kids.tangtang.wrongBook.map(w => w.courseId);
   });
   check('英语错题已入本', enWrong.includes('en-g1'), enWrong.join(','));
+  /* 再造一条语文错题，验证跨册混排 */
+  await page.goto(BASE + '#/quiz/zh-g1a-u1?limit=1'); await pause(400);
+  await playAll(page, 'zh-g1a-u1', ['wrong']);
+  await pause(300);
   await page.goto(BASE + '#/home'); await pause(250);
   await page.click('[data-subject="zh"]'); await pause(400);
   await page.goto(BASE + '#/wrong'); await pause(350);
   const crossN = await page.locator('.wrong-item').count();
-  check('切到语文后仍能看到英语错题（跨册）', crossN >= 2, '当前显示 ' + crossN + ' 条');
+  check('切到语文后仍能看到英语错题（跨册）', crossN >= 3, '当前显示 ' + crossN + ' 条');
+  check('按单元分组出组头', await page.locator('.wb-group-h').count() >= 2, await page.locator('.wb-group-h').count());
+  check('涉及多册时出现册筛选条', await page.locator('[data-fb]').count() >= 3, await page.locator('[data-fb]').count());
+  await shot(page, '19-wrongbook-cross');
+  const enChip = page.locator('[data-fb="en-g1"]');
+  if (await enChip.count()) {
+    await enChip.click(); await pause(300);
+    const enOnly = await page.locator('.wrong-item').count();
+    check('按册筛选只剩该册错题', enOnly === 2, enOnly);
+    check('册筛选高亮', /is-on/.test(await enChip.getAttribute('class') || ''));
+    await page.click('[data-fb="all"]'); await pause(250);
+  }
+  const redoGroup = page.locator('[data-redo-group]').first();
+  if (await redoGroup.count()) {
+    await redoGroup.click(); await pause(400);
+    check('重做本组进入错题重做', (await page.textContent('body')).includes('错题重做'));
+    await playAll(page, 'en-g1a-u6', null);
+    await pause(300);
+  }
 
   console.log('\n【14】布局：多档视口横向溢出');
   for (const w of [375, 430, 768, 1440, 2560]) {

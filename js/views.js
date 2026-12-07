@@ -596,28 +596,73 @@
 
   /* =======================================================
      4. 错题本
+     按人汇总（一个孩子的所有册共用一个本子）→ 按册筛选 → 按单元分组
      ======================================================= */
-  var wbFilter = 'open';
+  var wbFilter = 'open';      // open / done / all
+  var wbBook = 'all';         // 'all' 或 courseId
+
+  /* 课程 id → 册对象（'zh-g4' → BOOKS['zh-g4a']） */
+  function bookOfCourse(courseId) {
+    for (var id in window.BOOKS) if (window.BOOKS[id].course === courseId) return window.BOOKS[id];
+    return window.BOOKS[courseId] || null;
+  }
+  /* 取单元数据用于分组标题；直接读 COURSE，不走 S.unit()——
+     后者会切换当前册，渲染过程中改档案会把顶栏和列表搞不一致 */
+  function unitMetaOf(w) {
+    var c = window.COURSE && window.COURSE[w.courseId];
+    if (c && c.units) {
+      for (var i = 0; i < c.units.length; i++) if (c.units[i].id === w.unitId) return c.units[i];
+    }
+    return null;
+  }
 
   function wrongBook() {
-    var k = S.kid(), c = S.course();
-    var all = k.wrongBook.filter(function (w) { return w.courseId === c.id; });
-    var list = all.filter(function (w) {
+    var k = S.kid();
+    var all = k.wrongBook.slice();          // 跨册：不再只取当前册
+
+    /* 册清单：只列真的有错题的册，避免一堆 0 条的空筛选 */
+    var byBook = {};
+    all.forEach(function (w) { byBook[w.courseId] = (byBook[w.courseId] || 0) + 1; });
+    if (wbBook !== 'all' && !byBook[wbBook]) wbBook = 'all';
+
+    var byStatus = all.filter(function (w) {
       if (wbFilter === 'open') return !w.mastered;
       if (wbFilter === 'done') return w.mastered;
       return true;
     });
+    var list = wbBook === 'all' ? byStatus : byStatus.filter(function (w) { return w.courseId === wbBook; });
+
     var total = all.length;
     var fixed = all.filter(function (w) { return w.mastered; }).length;
     var fixPct = total ? Math.round(fixed / total * 100) : 0;
+
+    /* 按单元分组 */
+    var order = Object.keys(window.BOOKS || {});
+    var groups = [], gmap = {};
+    list.forEach(function (w) {
+      var key = w.courseId + '|' + w.unitId;
+      if (!gmap[key]) {
+        gmap[key] = { key: key, courseId: w.courseId, unitId: w.unitId, unitNo: w.unitNo, unitEn: w.unitEn, items: [] };
+        groups.push(gmap[key]);
+      }
+      gmap[key].items.push(w);
+    });
+    groups.sort(function (a, b) {
+      var ba = order.indexOf(bookOfCourse(a.courseId) ? bookOfCourse(a.courseId).id : '');
+      var bb = order.indexOf(bookOfCourse(b.courseId) ? bookOfCourse(b.courseId).id : '');
+      return ba - bb || (a.unitNo || 0) - (b.unitNo || 0);
+    });
+
+    var openInList = list.filter(function (w) { return !w.mastered; }).length;
 
     var h = '<div class="view">' +
       '<div class="view-head">' +
         '<div class="view-title"><span class="bar"></span><div>' +
           '<h1>错题本 ' + themeTag('维修舱', 'REPAIR BAY') + '</h1>' +
-          '<div class="view-sub">做错的题会自动收进来，重做对了才会被划掉</div>' +
+          '<div class="view-sub">做错的题会自动收进来，重做对了才会被划掉' +
+            (Object.keys(byBook).length ? ' · 全部册一个本子' : '') + '</div>' +
         '</div></div>' +
-        (list.filter(function (w) { return !w.mastered; }).length
+        (groups.length === 1 && openInList
           ? '<button class="btn btn-primary" data-act="redo-all">' + icon('refresh', 15) + ' 全部重做</button>' : '') +
       '</div>' +
 
@@ -638,15 +683,48 @@
         fchip('all', '全部 ' + all.length) +
       '</div>';
 
+    /* 册筛选：只有涉及两册以上才出现，单一册时不添乱 */
+    if (Object.keys(byBook).length > 1) {
+      h += '<div class="filter-bar wb-book-bar">' +
+        '<span class="filter-lb">册</span>' +
+        '<button class="fchip ' + (wbBook === 'all' ? 'is-on' : '') + '" data-fb="all">全部册 ' + all.length + '</button>';
+      Object.keys(byBook).sort(function (a, b) {
+        var ba = bookOfCourse(a), bb = bookOfCourse(b);
+        return (ba ? ba.grade : 0) - (bb ? bb.grade : 0) || a.localeCompare(b);
+      }).forEach(function (cid) {
+        var b = bookOfCourse(cid);
+        var lb = b ? (window.BookStore.subjectName(b.subject) + '·' + b.short) : cid;
+        h += '<button class="fchip ' + (wbBook === cid ? 'is-on' : '') + '" data-fb="' + cid + '">' +
+          esc(lb) + ' ' + byBook[cid] + '</button>';
+      });
+      h += '</div>';
+    }
+
     if (!list.length) {
       h += '<div class="panel"><div class="empty">' + icon('shield', 52) +
         '<b>' + (wbFilter === 'done' ? '还没有修好的损伤' : '机体完好，没有损伤') + '</b>' +
-        '<span>' + (wbFilter === 'done' ? '把损伤修好，它就会记在这里' : '去练一次，做错的题会自动进维修舱') + '</span>' +
+        '<span>' + (wbFilter === 'done' ? '把损伤修好，它就会记在这里'
+          : wbBook !== 'all' ? '这一册还没有错题，切「全部册」看看别的册' : '去练一次，做错的题会自动进维修舱') + '</span>' +
         '<div style="margin-top:16px;"><button class="btn" data-go="#/units">去单元星图</button></div>' +
         '</div></div>';
     } else {
-      list.forEach(function (w) {
-        h += wrongItem(w);
+      groups.forEach(function (g) {
+        var b = bookOfCourse(g.courseId);
+        var u = unitMetaOf(g.items[0]);
+        var openN = g.items.filter(function (w) { return !w.mastered; }).length;
+        var head = (b ? window.BookStore.subjectName(b.subject) + ' · ' + b.short : g.courseId) +
+          ' · ' + (u ? unitLabel(u, { subject: b ? b.subject : '' }) : 'Unit ' + g.unitNo);
+        h += '<div class="wb-group">' +
+          '<div class="wb-group-h">' +
+            '<b>' + esc(head) + '</b>' +
+            '<span class="wb-group-nm">' + esc(u ? u.cn : (g.unitEn || '')) + '</span>' +
+            '<span class="tag ' + (openN ? 'tag-red' : 'tag-green') + '">' +
+              (openN ? '待修 ' + openN + ' / ' + g.items.length : '已全部修复 ' + g.items.length) + '</span>' +
+            (openN ? '<button class="btn btn-sm btn-ghost" data-redo-group="' + esc(g.key) + '">' +
+              icon('refresh', 13) + ' 重做本组 ' + openN + ' 道</button>' : '') +
+          '</div>' +
+          g.items.map(wrongItem).join('') +
+          '</div>';
       });
     }
     h += '</div>';
@@ -655,15 +733,20 @@
     $$('[data-f]').forEach(function (b) {
       b.onclick = function () { wbFilter = b.getAttribute('data-f'); wrongBook(); };
     });
-    var ra = $('[data-act="redo-all"]');
-    if (ra) ra.onclick = function () {
-      var items = list.filter(function (w) { return !w.mastered; });
+    $$('[data-fb]').forEach(function (b) {
+      b.onclick = function () { wbBook = b.getAttribute('data-fb'); wrongBook(); };
+    });
+
+    function redoGroup(key) {
+      var items = list.filter(function (w) { return w.courseId + '|' + w.unitId === key && !w.mastered; });
       if (!items.length) return;
-      // 按单元分组，先做第一个单元的
-      var uid = items[0].unitId;
-      var qis = items.filter(function (w) { return w.unitId === uid; }).map(function (w) { return w.qi; });
-      window.App.go('#/quiz/' + uid + '?wrong=' + qis.join(','));
-    };
+      window.App.go('#/quiz/' + items[0].unitId + '?wrong=' + items.map(function (w) { return w.qi; }).join(','));
+    }
+    var ra = $('[data-act="redo-all"]');
+    if (ra) ra.onclick = function () { if (groups.length) redoGroup(groups[0].key); };
+    $$('[data-redo-group]').forEach(function (b) {
+      b.onclick = function () { redoGroup(b.getAttribute('data-redo-group')); };
+    });
     $$('[data-go]').forEach(function (b) { b.onclick = function () { window.App.go(b.getAttribute('data-go')); }; });
     $$('[data-redo]').forEach(function (b) {
       b.onclick = function () {
@@ -698,8 +781,8 @@
   }
 
   function wrongItem(w) {
-    var u = S.unit(w.unitId);
-    var isEn = (S.course() || {}).subject === 'en';
+    /* 题型的叫法按这条错题自己所属的学科来（跨册混排时不能再看当前册） */
+    var isEn = String(w.courseId || '').indexOf('en-') === 0;
     var typeName = {
       choice: '选择题', listen: '听力题', judge: '判断题',
       fill: isEn ? '拼写题' : '填空题', order: isEn ? '连词成句' : '排序题'
@@ -710,7 +793,6 @@
 
     var h = '<div class="wrong-item ' + (w.mastered ? 'mastered' : '') + '">' +
       '<div class="wrong-head">' +
-        '<span class="tag tag-blue">Unit ' + w.unitNo + ' · ' + esc(w.unitEn) + '</span>' +
         '<span class="tag tag-neutral">' + typeName + '</span>' +
         (w.mastered ? '<span class="tag tag-green">已掌握</span>' : (w.tries > 1 ? '<span class="tag tag-red">错 ' + w.tries + ' 次</span>' : '')) +
         '<span class="small muted" style="margin-left:auto;">' + (w.at || '').slice(0, 10) + '</span>' +
