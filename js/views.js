@@ -589,7 +589,7 @@
     $$('[data-say]').forEach(function (b) {
       b.onclick = function (e) {
         e.stopPropagation();
-        S.speak(b.getAttribute('data-say'), 0.85);
+        S.say(b.getAttribute('data-say'), 0.85);   // say = 说话 + 没响时给提示
       };
     });
   }
@@ -889,7 +889,7 @@
       fc.classList.toggle('flipped');
       S.sfxTap();
     };
-    $('#say').onclick = function () { S.speak(w.w, 0.8); };
+    $('#say').onclick = function () { S.say(w.w, 0.8); };
 
     $('#prev').onclick = function () {
       cardState.idx = (cardState.idx - 1 + u.words.length) % u.words.length;

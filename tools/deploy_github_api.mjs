@@ -64,23 +64,38 @@ const all = logAll.map(l => {
 const MARKER = execFileSync('git', ['rev-parse', '--git-dir']).toString().trim() + '/gh-last-pushed';
 let skipTo = -1;
 try {
+  /* 标记里存的是短 sha（7 位），必须按前缀比，不能全等比较——否则永远匹配不上，整条历史会被重复推 */
   const last = readFileSync(MARKER, 'utf8').trim();
-  skipTo = all.findIndex(c => c.sha === last);
+  if (last) skipTo = all.findIndex(c => c.sha.indexOf(last) === 0);
 } catch { /* 首次推送，没有标记 */ }
-const commits = skipTo >= 0 ? all.slice(skipTo + 1) : all;
+let commits = skipTo >= 0 ? all.slice(skipTo + 1) : all;
+
+/* FORCE_BASE=某个提交 sha：忽略远端现状，把本地历史整条重建到它上面（用于清理重复历史） */
+const forceBase = process.env.FORCE_BASE || null;
+if (forceBase) {
+  commits = all;
+  console.log(`FORCE_BASE=${forceBase.slice(0, 7)}：本地 ${commits.length} 个提交全部重建`);
+}
 
 if (!commits.length) {
   console.log('没有新提交，远端已是最新。');
   process.exit(0);
 }
-console.log(`本地共 ${all.length} 个提交，待推 ${commits.length} 个（从 ${commits[0].sha.slice(0, 7)} 起）`);
+if (!forceBase) console.log(`本地共 ${all.length} 个提交，待推 ${commits.length} 个（从 ${commits[0].sha.slice(0, 7)} 起）`);
 
 /* ---------- 2. 远端现状 ---------- */
 let baseSha = null;
+let forceBaseSha = process.env.FORCE_BASE || null;
+if (forceBaseSha && forceBaseSha.length < 40) {
+  /* API 只认完整 40 位 sha，短 sha 先解析开 */
+  forceBaseSha = api('GET', `${API}/repos/${owner}/${repo}/commits/${forceBaseSha}`).sha;
+}
 try {
   const ref = api('GET', `${API}/repos/${owner}/${repo}/git/ref/heads/${branch}`);
-  baseSha = ref.object.sha;
-  console.log(`远端已有 ${branch} 在 ${baseSha.slice(0, 7)}，将追加在其后`);
+  baseSha = forceBaseSha || ref.object.sha;
+  console.log(forceBaseSha
+    ? `强制以 ${baseSha.slice(0, 7)} 为父提交重建`
+    : `远端已有 ${branch} 在 ${baseSha.slice(0, 7)}，将追加在其后`);
 } catch (e) {
   /* 404 没有分支 / 409 空仓库（连 git 数据都还没生成）——都按"从零建"处理；
      其它错误（401 权限不够等）留给后面的写操作报出来，比这里提前中断更好定位 */

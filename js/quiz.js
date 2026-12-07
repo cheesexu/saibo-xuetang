@@ -145,9 +145,13 @@
     if (q.t === 'choice' || q.t === 'listen') {
       h += '<div class="q-text">' + fmtQ(q.q) + '</div>';
       if (q.t === 'listen') {
+        var sp = S.speechStatus();
+        var tip = sp.supported
+          ? '点击喇叭听发音，选出对应的单词'
+          : '这台设备的浏览器不支持朗读，看音标也能选';
         h += '<div class="row" style="align-items:center;gap:10px;margin:14px 0 18px;">' +
           '<button class="btn btn-blue" data-act="play">' + icon('speaker', 15) + ' 再听一遍</button>' +
-          '<span class="small muted">点击喇叭听发音，选出对应的单词</span></div>';
+          '<span class="small muted">' + esc(tip) + '</span></div>';
       } else {
         h += '<div class="q-hint">选一个正确答案</div>';
       }
@@ -193,7 +197,9 @@
     /* 绑定 */
     if (q.t === 'listen') {
       var pb = U.$('[data-act="play"]');
-      if (pb) pb.onclick = function () { S.speak(q.say, 0.8); };
+      if (pb) pb.onclick = function () { S.say(q.say, 0.8); };
+      /* 自动播放在手机上没有用户手势，可能被静默拦掉；拦掉了也不至于卡住，
+         按钮就在旁边，点一下即可（不在这里弹提示，免得每道题都跳一次） */
       setTimeout(function () { S.speak(q.say, 0.8); }, 260);
     }
     if (q.t === 'fill') {

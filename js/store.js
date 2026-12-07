@@ -461,49 +461,152 @@
   }
   function resetAll() { state = deepDefault(); save(); }
 
-  /* ---------- 语音 ---------- */
-  var voiceReady = false, enVoice = null, cnVoice = null;
+  /* ---------- 语音 ----------
+     移动端朗读有三个坑，这里一次处理掉：
+     ① iOS 首次 getVoices() 返回空数组，要等 voiceschanged；不能加载时就判定"没有英语音色"。
+     ② iOS / 安卓在同一次点击里 cancel() 紧接着 speak()，这一句会被吞掉——
+        只有真在播时才 cancel，且 cancel 之后隔一帧再 speak。
+     ③ 朗读必须发生在用户手势里；安卓对"延时再 speak"会静默拒绝，
+        所以常规路径不留延时，直接在手势任务里说。
+     另外暴露 speechStatus() 给设置页自检：孩子只会说"没声音"，得能问出是哪一层断了。 */
+  var SPEECH = {
+    supported: !!window.speechSynthesis, voices: 0,
+    enVoice: null, cnVoice: null, state: 'idle', lastError: '', lastAt: 0, unlocked: false,
+  };
+  var voiceReady = false;
+
   function pickVoice() {
-    if (voiceReady || !window.speechSynthesis) return;
+    if (!window.speechSynthesis) return;
     var vs = window.speechSynthesis.getVoices() || [];
-    for (var i = 0; i < vs.length; i++) {
-      var lg = (vs[i].lang || '').toLowerCase();
-      if (lg.indexOf('en-us') === 0 || lg === 'en-us') { enVoice = vs[i]; break; }
+    SPEECH.voices = vs.length;
+    if (!vs.length) return;            // iOS 首次为空，等下一次
+    var en = null, cn = null, i, lg;
+    for (i = 0; i < vs.length; i++) {
+      lg = (vs[i].lang || '').toLowerCase();
+      if (lg.indexOf('en-us') === 0) { en = vs[i]; break; }
     }
-    if (!enVoice) {
-      for (var j = 0; j < vs.length; j++) {
-        if ((vs[j].lang || '').toLowerCase().indexOf('en') === 0) { enVoice = vs[j]; break; }
+    if (!en) {
+      for (i = 0; i < vs.length; i++) {
+        if ((vs[i].lang || '').toLowerCase().indexOf('en') === 0) { en = vs[i]; break; }
       }
     }
-    for (var k = 0; k < vs.length; k++) {
-      var lgk = (vs[k].lang || '').toLowerCase();
-      if (lgk.indexOf('zh') === 0 || lgk.indexOf('cmn') === 0) { cnVoice = vs[k]; break; }
+    for (i = 0; i < vs.length; i++) {
+      lg = (vs[i].lang || '').toLowerCase();
+      if (lg.indexOf('zh') === 0 || lg.indexOf('cmn') === 0) { cn = vs[i]; break; }
     }
-    voiceReady = vs.length > 0;
+    SPEECH.enVoice = en;
+    SPEECH.cnVoice = cn;
+    voiceReady = true;
   }
   if (window.speechSynthesis) {
     pickVoice();
     window.speechSynthesis.onvoiceschanged = pickVoice;
   }
-  function speak(text, rate) {
-    if (!state.settings.voice || !window.speechSynthesis) return;
-    try {
-      window.speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(String(text));
-      var isCn = /[\u4e00-\u9fa5]/.test(String(text));
-      if (isCn) {
-        // 语文的字词要用中文语音，否则会被英文语音读出古怪的音
-        u.lang = 'zh-CN';
-        u.rate = rate || 0.9;
-        if (cnVoice) u.voice = cnVoice;
-      } else {
-        if (enVoice) u.voice = enVoice;
-        u.lang = 'en-US';
-        u.rate = rate || 0.85;
+
+  /* 苹果/安卓在"首次点击前"音色表常为空，点一下再取一次。
+     注意不要在这里先播一段空音频去"解锁"：多插一句会和真要播的那句抢通道，
+     反而更容易没声音。朗读本来就在点击手势里调用，不需要预解锁。 */
+  function refreshVoicesOnGesture() {
+    if (!window.speechSynthesis) return;
+    if (!voiceReady) pickVoice();
+    SPEECH.unlocked = true;
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('pointerdown', refreshVoicesOnGesture, { once: true, passive: true });
+    document.addEventListener('touchstart', refreshVoicesOnGesture, { once: true, passive: true });
+  }
+
+  function buildUtterance(text, rate) {
+    var u = new SpeechSynthesisUtterance(text);
+    var isCn = /[\u4e00-\u9fa5]/.test(text);
+    u.lang = isCn ? 'zh-CN' : 'en-US';
+    var r = Number(rate) || (isCn ? 0.9 : 0.85);
+    u.rate = Math.min(1.6, Math.max(0.5, r));
+    u.pitch = 1;
+    u.volume = 1;
+    var v = isCn ? SPEECH.cnVoice : SPEECH.enVoice;
+    if (v) u.voice = v;
+    u.onstart = function () { SPEECH.state = 'speaking'; SPEECH.lastAt = Date.now(); SPEECH.lastError = ''; };
+    u.onend = function () { if (SPEECH.state === 'speaking') SPEECH.state = 'idle'; };
+    u.onerror = function (e) {
+      var code = (e && (e.error || e.name)) || 'error';
+      /* canceled / interrupted 是我们自己打断上一句造成的，不该报成故障 */
+      if (code === 'canceled' || code === 'interrupted') {
+        if (SPEECH.state === 'pending') SPEECH.state = 'idle';
+        return;
       }
-      u.pitch = 1;
-      window.speechSynthesis.speak(u);
-    } catch (e) { /* 忽略 */ }
+      SPEECH.state = 'error';
+      SPEECH.lastError = code;
+    };
+    return u;
+  }
+
+  function speak(text, rate) {
+    var str = String(text == null ? '' : text).trim();
+    if (!state.settings.voice) { SPEECH.lastError = 'disabled'; return false; }
+    if (!window.speechSynthesis) { SPEECH.lastError = 'unsupported'; return false; }
+    if (!str) return false;
+    var synth = window.speechSynthesis;
+    if (!voiceReady) pickVoice();          // iOS 往往要等到第一次点击才有音色表
+    var u = buildUtterance(str, rate);
+    var fire = function () {
+      try {
+        if (synth.paused) synth.resume();
+        synth.speak(u);
+        if (SPEECH.state !== 'error') SPEECH.state = 'pending';
+      } catch (e) {
+        SPEECH.state = 'error';
+        SPEECH.lastError = String((e && e.message) || e);
+      }
+    };
+    if (synth.speaking || synth.pending) {
+      /* 上一句还没说完：先收掉，隔一帧再说新的一句。
+         （同一 tick 里 cancel+speak 是移动端"点了没声音"的最常见原因） */
+      try { synth.cancel(); } catch (e) {}
+      setTimeout(fire, 120);
+    } else {
+      fire();                              // 常规路径：留在手势里，安卓才不会静默拒绝
+    }
+    return true;
+  }
+
+  /* 点喇叭后如果始终没响，至少给一句人话，而不是静默失败 */
+  var silenceHinted = false;
+  function say(text, rate) {
+    if (!state.settings.voice) {
+      if (!silenceHinted && typeof window.UI !== 'undefined' && window.UI.toast) {
+        silenceHinted = true;
+        window.UI.toast('朗读是关着的：设置 → 英文朗读 打开它');
+      }
+      return false;
+    }
+    var ok = speak(text, rate);
+    if (!ok || typeof window.UI === 'undefined' || !window.UI.toast) return ok;
+    var t0 = Date.now();
+    setTimeout(function () {
+      var st = speechStatus();
+      if (st.state === 'speaking' || st.state === 'pending' || st.lastAt > t0) return;
+      if (silenceHinted) return;
+      silenceHinted = true;
+      if (!st.supported) window.UI.toast('这台设备的浏览器不支持朗读', 'bad');
+      else if (!st.voices) window.UI.toast('系统里没有可用的朗读音色', 'bad');
+      else if (st.state === 'error') window.UI.toast('朗读失败：' + (st.lastError || '未知原因'), 'bad');
+      else window.UI.toast('没听到声音？看一下手机侧面的静音键和媒体音量', 'bad');
+    }, 1100);
+    return ok;
+  }
+
+  function speechStatus() {
+    var synth = window.speechSynthesis;
+    return {
+      supported: !!synth,
+      enabled: !!state.settings.voice,
+      voices: synth ? (synth.getVoices() || []).length : 0,
+      en: !!SPEECH.enVoice, zh: !!SPEECH.cnVoice,
+      state: SPEECH.state, lastError: SPEECH.lastError, lastAt: SPEECH.lastAt,
+      speaking: synth ? !!synth.speaking : false,
+      pending: synth ? !!synth.pending : false,
+    };
   }
 
   /* ---------- 音效（WebAudio 合成，无外部文件） ---------- */
@@ -543,7 +646,8 @@
     touchStreak: touchStreak, addXp: addXp, setActive: setActive,
     exportData: exportData, importData: importData, resetKid: resetKid, resetAll: resetAll,
     save: save, BADGES: BADGES, grantBadge: grantBadge,
-    speak: speak, sfxRight: sfxRight, sfxWrong: sfxWrong, sfxTap: sfxTap,
+    speak: speak, say: say, speechStatus: speechStatus,
+    sfxRight: sfxRight, sfxWrong: sfxWrong, sfxTap: sfxTap,
     utils: { $: $, $$: $$, esc: esc, todayKey: todayKey, uid: uid },
   };
 })();

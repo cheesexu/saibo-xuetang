@@ -99,6 +99,9 @@
           '<button class="switch ' + (S.state.settings.voice ? 'on' : '') + '" data-t="voice"></button></div>' +
         '<div class="switch-row"><span>答题音效</span>' +
           '<button class="switch ' + (S.state.settings.sound ? 'on' : '') + '" data-t="sound"></button></div>' +
+        '<div class="switch-row"><span>朗读自检（点了没声音就试一下）</span>' +
+          '<button class="btn btn-sm" data-act="voice-test">试听一句</button></div>' +
+        '<p class="small muted" data-voice-status style="margin:-4px 0 0;"></p>' +
         '<div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line);">' +
           '<p class="small muted" style="margin-bottom:12px;">学习进度与错题保存在这台设备的浏览器里。换设备或清缓存前请先导出备份。</p>' +
           '<div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;">' +
@@ -121,6 +124,28 @@
         renderShell();
       };
     });
+
+    /* 朗读自检：把"点了没声音"拆成可判断的几层——不支持 / 没音色 / 报错 / 触发了但听不见 */
+    $('[data-act="voice-test"]').onclick = function () {
+      S.speak('Hello, this is a test.', 0.9);
+      setTimeout(function () {
+        var st = S.speechStatus();
+        var msg, kind;
+        if (!st.supported) { msg = '这台浏览器不支持朗读'; kind = 'bad'; }
+        else if (!st.voices) { msg = '系统报告 0 个音色，可能没装语音包'; kind = 'bad'; }
+        else if (st.state === 'speaking' || st.speaking) { msg = '正在朗读（听不到就看侧边静音键和媒体音量）'; kind = 'ok'; }
+        else if (st.state === 'error') { msg = '朗读报错：' + (st.lastError || '未知'); kind = 'bad'; }
+        else if (st.lastAt && Date.now() - st.lastAt < 3000) { msg = '朗读已触发，音色 ' + st.voices + ' 个'; kind = 'ok'; }
+        else { msg = '已调用但没触发：检查侧边静音键与媒体音量'; kind = 'bad'; }
+        toast(msg, kind);
+        var out = $('[data-voice-status]');
+        if (out) {
+          out.textContent = msg + '｜音色 ' + st.voices + '（英 ' + (st.en ? '有' : '无') +
+            ' / 中 ' + (st.zh ? '有' : '无') + '）· 状态 ' + st.state +
+            (st.lastError ? ' · ' + st.lastError : '');
+        }
+      }, 1500);
+    };
 
     $('[data-act="export"]').onclick = function () {
       var txt = S.exportData();

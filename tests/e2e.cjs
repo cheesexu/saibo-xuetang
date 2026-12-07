@@ -413,6 +413,22 @@ function dataAudit() {
   await page.keyboard.press('Escape'); await pause(250);
   check('Esc 关闭弹窗', await page.locator('#overlay.is-open').count() === 0);
 
+  /* 朗读自检：headless 里有没有音色取决于系统，只验证"不炸、有状态可查" */
+  const spBefore = await page.evaluate(() => JSON.stringify(window.Store.speechStatus()));
+  await page.click('#btn-set'); await pause(250);
+  const errBeforeVoice = errors.pageerror.length;
+  await page.click('[data-act="voice-test"]'); await pause(1700);
+  const spAfter = await page.evaluate(() => window.Store.speechStatus());
+  check('朗读自检不抛异常',
+    errors.pageerror.length === errBeforeVoice, errors.pageerror.slice(errBeforeVoice).join(' | '));
+  check('朗读状态可查（支持/音色/状态四层）',
+    typeof spAfter.supported === 'boolean' && typeof spAfter.voices === 'number' && !!spAfter.state,
+    spBefore);
+  check('试听后状态不再是 idle-error 组合',
+    spAfter.state !== 'error' || !!spAfter.lastError,
+    spAfter.state + '/' + spAfter.lastError);
+  await page.keyboard.press('Escape'); await pause(200);
+
   console.log('\n【13】错题本跨册（设计说明 2.1：按人汇总、按单元分组、可跨册筛选）');
   await page.goto(BASE + '#/quiz/en-g1a-u6?limit=2'); await pause(400);
   await playAll(page, 'en-g1a-u6', ['wrong', 'wrong']);
