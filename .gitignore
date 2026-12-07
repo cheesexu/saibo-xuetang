@@ -1,0 +1,22 @@
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 测试与截图产物（可重新生成）
+tests/report.json
+tests/shots/
+_smoke*.js
+_c*.js
+_probe*.py
+_shots.py
+_shot.html
+Temp/
+_selftest*
+
+# 依赖
+node_modules/
+package-lock.json
+
+# 本地预览缓存
+.preview/

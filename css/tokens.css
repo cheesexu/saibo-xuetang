@@ -1,0 +1,98 @@
+/* ==========================================================
+   赛博学堂 · 设计令牌 V2
+   深顶浅底：顶栏保留驾驶舱深色，内容区改浅底护眼
+   双角色涂装：data-kid="leilei"（擎天柱红蓝）/ "tangtang"（阿尔茜玫红银）
+   所有颜色必须走变量，禁止硬编码
+   ========================================================== */
+
+:root {
+  /* ---------- 浅底内容区 ---------- */
+  --bg: #F2F5F9;
+  --surface: #FFFFFF;
+  --surface-2: #F8FAFD;
+  --surface-3: #EEF3F9;
+
+  --line: #DDE5EF;
+  --line-2: #B9C8DA;
+
+  --text-1: #1A2230;   /* 对白底 15.8:1 */
+  --text-2: #4A5A70;   /* 7.6:1 */
+  --text-3: #7A8AA0;   /* 4.5:1，仅 13px 以上辅助 */
+
+  /* ---------- 功能色（按浅底重算过） ---------- */
+  --blue: #1B6FE0;
+  --blue-soft: #E8F1FE;
+  --gold: #B4780A;         /* 原 #FFC24B 白底只有 1.6:1，必须加深 */
+  --gold-soft: #FDF3DF;
+  --green: #149A57;
+  --green-soft: #E7F7EF;
+  --wrong: #D93A3A;
+  --wrong-soft: #FDECEC;
+
+  /* ---------- 顶栏深色（唯一保留的深色面） ---------- */
+  --hud-bg: #0E1B2E;
+  --hud-bg-2: #16263F;
+  --hud-text: #EAF2FF;
+  --hud-text-2: #93A9C6;
+  --hud-line: #23405F;
+
+  /* ---------- 角色涂装（默认雷雷，切换 data-kid 覆盖） ---------- */
+  --kid: #D80027;          /* 战甲红，白底 5.4:1 */
+  --kid-deep: #A00020;
+  --kid-light: #FFE8EC;
+  --kid-metal: #C9D4E0;
+  --kid-name: #D80027;
+
+  /* 一年级把主色换成阿尔茜玫红银白 */
+  /* ---------- 字体 ---------- */
+  --font-cn: -apple-system, "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  --font-en: "Bahnschrift", "DIN Alternate", "Segoe UI", Consolas, sans-serif;
+
+  --fs-base: 17px;
+  --fs-h1: 26px;
+  --fs-h2: 20px;
+  --fs-q: 22px;
+  --fs-en: 19px;
+  --fs-sub: 13.5px;
+  --fs-min: 13px;
+
+  /* ---------- 尺寸 ---------- */
+  --hud-h: 64px;
+  --btn-h: 44px;
+  --r-card: 8px;
+  --r-btn: 8px;
+  --pad-card: 20px;
+  --row-h: 52px;
+  --icon: 24px;
+  --icon-brick: 32px;
+  --gap: 14px;
+
+  --shadow-card: 0 1px 2px rgba(26, 34, 48, 0.04), 0 4px 14px -6px rgba(26, 34, 48, 0.10);
+  --shadow-pop: 0 18px 40px -16px rgba(26, 34, 48, 0.28);
+}
+
+/* ===== 糖糖 · 阿尔茜玫红银白 · 一年级放大 ===== */
+html[data-kid="tangtang"] {
+  --kid: #C9216E;
+  --kid-deep: #96104F;
+  --kid-light: #FDE8F1;
+  --kid-metal: #E8EDF4;
+  --kid-name: #C9216E;
+
+  --fs-base: 20px;
+  --fs-h1: 30px;
+  --fs-h2: 24px;
+  --fs-q: 26px;
+  --fs-en: 22px;
+  --fs-sub: 15px;
+  --fs-min: 14px;
+
+  --btn-h: 56px;
+  --r-card: 14px;
+  --r-btn: 14px;
+  --pad-card: 24px;
+  --row-h: 64px;
+  --icon: 28px;
+  --icon-brick: 44px;
+  --gap: 16px;
+}
